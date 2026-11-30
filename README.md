@@ -4,7 +4,16 @@
 
 ## 安装
 
-在 Web/桌面端 **Plugins → Add plugin** 里填本目录的绝对路径安装；或用 CLI：
+从仓库 clone 之后先装依赖（`node_modules/` 不入库）：
+
+```sh
+npm install
+```
+
+这一步不是可选的：本插件常以「本地目录」方式装进 profile，DSH 会把链接目录 realpath 成真实路径，
+裸导入只能从本目录向上解析 `node_modules`；缺 `@deepseek-ai/schemastery` 时插件不会激活。
+
+然后在 Web/桌面端 **Plugins → Add plugin** 里填本目录的绝对路径安装；或用 CLI：
 
 ```sh
 dsh plugin --profile web add "G:\gowork\src\github.com\deepseek-ai\dsh-approval-grants"
@@ -32,10 +41,29 @@ Host 半区无需构建、无需依赖，新 bundle 可通过 HMR 激活；**Cli
 | 文件 | 作用 |
 |---|---|
 | `cordis.patch.yml` | 插入 `approval-grants` 插件行，带 `config.projectGrants` |
-| `index.js` | Host：`approval/request` 前置监听器（命中授权即自动 `allowed-once`）、`/grants` 命令、用 `configEditor` 持久化 |
-| `client.js` | Client：以 `priority: 0` 抢占 `conversation.composer` 接管，**内联渲染自己的卡片**（markup/CSS/键盘行为照宿主卡片复刻，类名前缀 `dshag-`），四个答案同一动作行；通过 `session.command('/grants …')` 通知 Host |
+| `index.js` | Host：`approval/request` 前置监听器（命中授权即自动 `allowed-once`）、`/grants` 命令、`Config` schema（两个 volatile 开关 + volatile `projectGrants`）、用 `configEditor` 持久化（串行队列 + 退避重试） |
+| `client.js` | Client：以 `priority: 0` 抢占 `conversation.composer` 接管，**内联渲染自己的卡片**（markup/CSS/键盘行为照宿主卡片复刻，类名前缀 `dshag-`），四个答案同一动作行；注册 **Settings → 审批授权** 分区（两个开关）；通过 `session.command('/grants …')` 通知 Host |
 | `locale/{en,zh}.json` | `meta.title` / `meta.description` / `meta.detail` |
 | `icon.svg` | 原创图标 |
+
+## 写授权的两个坑（v0.5 修复）
+
+用户实测报回：`Grant failed: atomic-write: timed out waiting for the writer lock at …\package.json.lock`，
+并且「本任务/本项目允许」有概率不生效。根因有两条，都在 `@deepseek-ai/dsh-config-editor` 与
+`@deepseek-ai/dsh-atomic-write` 的语义里：
+
+1. **写锁只有 2 秒默认等待**（`DEFAULT_LOCK_WAIT_MS = 2_000`），而 `configEditor.edit` 在
+   profile 的 `package.json` 锁内还要跑一次 `reconcileProfilePatches`（整个 profile 重新解析）。
+   连点、或别的插件同时写 profile，就会超时。
+   → 本插件自己的写现在**排成一条队列**，并在超时后按 500/1000/1500 ms 退避重试；
+   重试时重新取 `ctx.fiber.entry`，因为 reconcile 期间行对象可能被替换。
+2. **写普通字段会重启插件**，而「本任务允许」记在内存里——一次「本项目允许」的写入会把当前会话
+   已有的任务级授权全部清空。这正是「点了却概率性不生效」的主因。
+   → `projectGrants` 现在声明成 `.volatile()`：写它不再重启插件，任务级授权活得住，
+   授权值也用 `config.projectGrants.get()` 现读（外部手改 `cordis.patch.yml` 也即时可见）。
+
+兜底：如果持久化最终仍失败，插件会**在当前会话内临时记下这条授权**并如实报错，
+不会再出现「点了按钮却什么都没发生」。
 
 ## 本地自检
 
@@ -43,7 +71,7 @@ Host 半区无需构建、无需依赖，新 bundle 可通过 HMR 激活；**Cli
 node test/smoke.mjs
 ```
 
-`test/` 是开发用的离线冒烟测试（假 ctx 驱动 Host 半区，20 条断言覆盖委托、任务级/项目级授权、跨会话生效、撤销、清空、卸载），不在 `files` 里，不会被打包。
+`test/` 是开发用的离线冒烟测试（假 ctx 驱动 Host 半区，覆盖委托、任务级/项目级授权、跨会话生效、撤销、清空、卸载、volatile 现读、写锁超时重试、写锁一直失败时的会话内兜底），不在 `files` 里，不会被打包。
 
 ## 已核对 / 未核对
 

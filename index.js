@@ -253,16 +253,22 @@ export function apply(ctx, config) {
 
     const root = safeRoot(ctx, session)
     if (root === undefined) return { kind: 'error', text: 'Cannot resolve this session working directory.' }
-    if (projectGrants.some(grant => grant.toolName === toolName && sameRoot(grant.root, root))) {
+    const grants = projectGrants()
+    if (grants.some(grant => grant.toolName === toolName && sameRoot(grant.root, root))) {
       return { kind: 'success', text: `Already granted: "${toolName}" in ${root}.` }
     }
-    const nextGrants = [...projectGrants, { root, toolName, createdAt: new Date().toISOString() }]
+    const nextGrants = [...grants, { root, toolName, createdAt: new Date().toISOString() }]
     try {
       await persistProjectGrants(nextGrants)
     } catch (error) {
-      return { kind: 'error', text: `Grant failed: ${error instanceof Error ? error.message : String(error)}` }
+      // 兜底：点了按钮却什么都没记下是最糟的体验。至少在当前会话内生效，并如实说明。
+      addTaskGrant(taskGrants, sessionId, toolName)
+      return {
+        kind: 'error',
+        text: `Grant failed: ${error instanceof Error ? error.message : String(error)}. `
+          + `已在当前会话内临时记下 "${toolName}"（插件重启后失效），未写入项目级持久授权。`,
+      }
     }
-    projectGrants.splice(0, projectGrants.length, ...nextGrants)
     return { kind: 'success', text: `Allowed: "${toolName}" approvals in ${root} will be answered automatically.` }
   }
 

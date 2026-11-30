@@ -87,4 +87,95 @@ assert.equal(await ask(listeners, agent, 'read'), 'delegated', 'clear removes ta
 for (const off of disposers) off()
 assert.equal(await ask(listeners, agent, 'pwsh'), 'delegated', 'unload removes the answerer')
 
+// 7. volatile 语义：config.projectGrants 是 { get() } 引用，外部改动即时可见。
+{
+  const listeners = []
+  const commands = new Map()
+  let stored = []
+  const config = {
+    projectGrants: { get: () => stored },
+    showTaskGrant: { get: () => true },
+    showProjectGrant: { get: () => true },
+  }
+  const ctx = {
+    effect(fn) { const off = fn(); void off },
+    on(_event, handler) { listeners.push(handler); return () => {} },
+    commands: { register(def) { commands.set(def.name, def); return () => {} } },
+    workingDirectory: { get: () => ROOT },
+    fiber: { entry: 'entry-volatile' },
+    get(key) {
+      if (key !== 'configEditor') return undefined
+      return { edit: async (_entry, change) => { stored = change({}, {}).projectGrants } }
+    },
+  }
+  apply(ctx, config)
+  const here = makeAgent('session-v')
+
+  assert.equal((await run(commands, here, 'grants project exec')).kind, 'success')
+  assert.equal(stored.length, 1, 'volatile write landed')
+  assert.equal(await ask(listeners, here, 'exec'), 'allowed-once', 'volatile grant auto-answers')
+
+  // 外部（用户在 cordis.patch.yml 里手改）写入的条目，不需要重新 apply 就能被读到。
+  stored = [...stored, { root: ROOT, toolName: 'search', createdAt: '' }]
+  assert.equal(await ask(listeners, here, 'search'), 'allowed-once', 'live volatile read')
+}
+
+// 8. 写锁超时：先退避重试，重试成功就不报错。
+{
+  const { ctx, listeners, commands, config } = makeVolatileCtx()
+  apply(ctx, config)
+  const here = makeAgent('session-retry')
+  ctx.__fail = 1
+  assert.equal((await run(commands, here, 'grants project pwsh')).kind, 'success', 'lock timeout retried')
+  assert.equal(await ask(listeners, here, 'pwsh'), 'allowed-once', 'retried grant landed')
+}
+
+// 9. 写锁一直超时：必须如实报错，并且至少在当前会话内记下授权。
+{
+  const { ctx, listeners, commands, config } = makeVolatileCtx()
+  apply(ctx, config)
+  const here = makeAgent('session-fail')
+  ctx.__fail = Infinity
+  const result = await run(commands, here, 'grants project write')
+  assert.equal(result.kind, 'error', 'persistent lock failure is reported, not hidden')
+  assert.match(result.text, /Grant failed/)
+  assert.match(result.text, /当前会话内临时记下/, 'fallback records a task grant')
+  assert.equal(config.projectGrants.get().length, 0, 'nothing was persisted')
+  assert.equal(await ask(listeners, here, 'write'), 'allowed-once', 'fallback grant works in this session')
+  assert.equal(await ask(listeners, makeAgent('other-session'), 'write'), 'delegated', 'fallback stays session-scoped')
+}
+
+/** 带 volatile config 与可注入写锁失败的假 ctx。 */
+function makeVolatileCtx() {
+  const listeners = []
+  const commands = new Map()
+  const config = {
+    projectGrants: { get: () => stored },
+    showTaskGrant: { get: () => true },
+    showProjectGrant: { get: () => true },
+  }
+  let stored = []
+  const ctx = {
+    __fail: 0,
+    effect(fn) { const off = fn(); void off },
+    on(_event, handler) { listeners.push(handler); return () => {} },
+    commands: { register(def) { commands.set(def.name, def); return () => {} } },
+    workingDirectory: { get: () => ROOT },
+    fiber: { entry: 'entry-lock' },
+    get(key) {
+      if (key !== 'configEditor') return undefined
+      return {
+        edit: async (_entry, change) => {
+          if (ctx.__fail > 0) {
+            ctx.__fail -= 1
+            throw new Error('atomic-write: timed out waiting for the writer lock at package.json.lock')
+          }
+          stored = change({}, {}).projectGrants
+        },
+      }
+    },
+  }
+  return { ctx, listeners, commands, config }
+}
+
 console.log('smoke OK')

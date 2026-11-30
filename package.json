@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-approval-grants",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Adds task-scoped and project-scoped answers to the DeepSeek Harness approval prompt.",
