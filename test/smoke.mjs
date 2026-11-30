@@ -178,4 +178,50 @@ function makeVolatileCtx() {
   return { ctx, listeners, commands, config }
 }
 
+// 10. 回归：记一条新授权绝不能冲掉已持久化的其它授权，即使 volatile 现读是空的。
+{
+  const existing = [
+    { root: ROOT, toolName: 'write', createdAt: '' },
+    { root: ROOT, toolName: 'plugin_manager', createdAt: '' },
+  ]
+  let stored = existing
+  const config = {
+    projectGrants: { get: () => [] },   // 故意模拟滞空的 volatile 引用
+    showTaskGrant: { get: () => true },
+    showProjectGrant: { get: () => true },
+  }
+  const listeners = []
+  const commands = new Map()
+  // entry.options.config 跟着持久层走，这才是真实的 entry 行为。
+  const entry = { options: { get config() { return { projectGrants: stored } } } }
+  const ctx = {
+    effect(fn) { const off = fn(); void off },
+    on(_event, handler) { listeners.push(handler); return () => {} },
+    commands: { register(def) { commands.set(def.name, def); return () => {} } },
+    workingDirectory: { get: () => ROOT },
+    fiber: { entry },
+    get(key) {
+      if (key !== 'configEditor') return undefined
+      return {
+        // configEditor 在锁内把这一行真正生效的 config 交给 change(current, inherited)。
+        edit: async (_entry, change) => { stored = change({ projectGrants: stored }, {}).projectGrants },
+      }
+    },
+  }
+  apply(ctx, config)
+  const here = makeAgent('session-merge')
+
+  assert.equal((await run(commands, here, 'grants project exec')).kind, 'success')
+  assert.equal(stored.length, 3, 'existing persisted grants survive a new grant')
+  assert.deepEqual(stored.map(item => item.toolName), ['write', 'plugin_manager', 'exec'])
+
+  // 撤销也只该拿掉那一条，其余保持原样。
+  assert.equal((await run(commands, here, 'grants revoke project plugin_manager')).kind, 'success')
+  assert.deepEqual(stored.map(item => item.toolName), ['write', 'exec'], 'revoke removes exactly one')
+
+  // 现读滞空时，监听器要能退回 entry 的原始 config 层，否则刚记下的授权不认。
+  assert.equal(await ask(listeners, here, 'exec'), 'allowed-once', 'fallback read keeps grants live')
+  assert.equal(await ask(listeners, here, 'plugin_manager'), 'delegated', 'revoked grant stops auto-answering')
+}
+
 console.log('smoke OK')

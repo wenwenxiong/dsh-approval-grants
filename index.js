@@ -118,8 +118,17 @@ export function apply(ctx, config) {
   /** 会话级授权：sessionId -> Set<toolName>。 */
   const taskGrants = new Map()
 
-  /** 每次都从 config 现读：`projectGrants` 是 volatile 字段，改动即时可见。 */
-  const projectGrants = () => readProjectGrants(config)
+  /**
+   * 每次都现读：`projectGrants` 是 volatile 字段，改动即时可见。
+   * volatile 引用偶尔滞后（例如刚写完、快照尚未发布）时，退回读这一行真正生效的原始 config 层，
+   * 避免「刚记下的授权下一秒就不认」。
+   */
+  const projectGrants = () => {
+    const live = readProjectGrants(config)
+    if (live.length > 0) return live
+    const entry = ctx.fiber.entry
+    return readProjectGrants(entry && entry.options && entry.options.config)
+  }
 
   // ---- 1. 自动应答：命中已有授权就不再打扰用户 ------------------------------
   // prepend 保证我们在内置浏览器 answerer 之前拿到这次审批。
@@ -175,19 +184,40 @@ export function apply(ctx, config) {
     return new Promise((resolve) => { setTimeout(resolve, ms) })
   }
 
-  async function persistProjectGrants(nextGrants) {
+  /** 从若干候选层里挑出第一个非空的授权列表，作为读-改-写的基准。 */
+  function pickGrants(...candidates) {
+    for (const candidate of candidates) {
+      const grants = readProjectGrants({ [GRANT_FIELD]: candidate })
+      if (grants.length > 0) return grants
+    }
+    return []
+  }
+
+  /**
+   * 读-改-写：基准取自 `configEditor` 在锁内给出的 `current`（这一行真正生效的 config 层），
+   * 而不是先在外面现读、再整条覆盖。后者在现读为空的那一刻会把已保存的授权全部冲掉——
+   * 这是 v0.5 的一个真实 bug：记一条新授权会顺手删掉同项目下已有的其它授权。
+   * @param mutate - 由已持久化的授权列表推导下一份完整列表。
+   * @returns 实际写入的列表。
+   */
+  async function persistProjectGrants(mutate) {
     const editor = ctx.get('configEditor')
     if (editor === undefined) {
       throw new Error('当前 profile 不支持保存插件配置，无法持久「本项目允许」。')
     }
     let lastError
     for (let attempt = 0; attempt < 4; attempt += 1) {
+      let written
       try {
         // 每次重试都重新取 entry：reconcile 期间行对象可能被替换。
         const entry = ctx.fiber.entry
         if (entry === undefined) throw new Error('Configuration entry is no longer available')
-        await serialize(() => editor.edit(entry, current => ({ ...current, [GRANT_FIELD]: nextGrants })))
-        return
+        await serialize(() => editor.edit(entry, (current, inherited) => {
+          const base = pickGrants(current && current[GRANT_FIELD], inherited && inherited[GRANT_FIELD])
+          written = mutate(base)
+          return { ...current, [GRANT_FIELD]: written }
+        }))
+        return written
       } catch (error) {
         lastError = error
         if (!isLockTimeout(error) && !String(error instanceof Error ? error.message : error).includes('no longer available')) break
@@ -236,12 +266,17 @@ export function apply(ctx, config) {
       const grants = projectGrants()
       const index = grants.findIndex(grant => grant.toolName === toolName && sameRoot(grant.root, root))
       if (index < 0) return { kind: 'error', text: `No project grant for "${toolName}".` }
-      const remaining = grants.filter((_, position) => position !== index)
+      let removed = 0
       try {
-        await persistProjectGrants(remaining)
+        await persistProjectGrants((base) => {
+          const next = base.filter(grant => !(grant.toolName === toolName && sameRoot(grant.root, root)))
+          removed = base.length - next.length
+          return next
+        })
       } catch (error) {
         return { kind: 'error', text: `Revoke failed: ${error instanceof Error ? error.message : String(error)}` }
       }
+      if (removed === 0) return { kind: 'error', text: `No project grant for "${toolName}".` }
       return { kind: 'success', text: `Revoked the project grant for "${toolName}" in ${root}.` }
     }
 
@@ -253,13 +288,15 @@ export function apply(ctx, config) {
 
     const root = safeRoot(ctx, session)
     if (root === undefined) return { kind: 'error', text: 'Cannot resolve this session working directory.' }
-    const grants = projectGrants()
-    if (grants.some(grant => grant.toolName === toolName && sameRoot(grant.root, root))) {
+    const matches = (list) => list.some(item => item.toolName === toolName && sameRoot(item.root, root))
+    if (matches(projectGrants())) {
       return { kind: 'success', text: `Already granted: "${toolName}" in ${root}.` }
     }
-    const nextGrants = [...grants, { root, toolName, createdAt: new Date().toISOString() }]
+    const grant = { root, toolName, createdAt: new Date().toISOString() }
     try {
-      await persistProjectGrants(nextGrants)
+      const written = await persistProjectGrants((base) => matches(base) ? base : [...base, grant])
+      // 写完了却读不到，说明这一层被更高的配置层盖住了；如实报，不要假装成功。
+      if (!matches(written)) throw new Error('写入后这一行没有带上这条授权（可能被更高的配置层覆盖）')
     } catch (error) {
       // 兜底：点了按钮却什么都没记下是最糟的体验。至少在当前会话内生效，并如实说明。
       addTaskGrant(taskGrants, sessionId, toolName)
