@@ -1,6 +1,6 @@
 {
   "name": "dsh-approval-grants",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Adds “allow for this task” and “allow for this project” answers to the DeepSeek Harness tool-approval prompt, so repeated approvals for the same tool stop interrupting the run.",
   "license": "MIT",
