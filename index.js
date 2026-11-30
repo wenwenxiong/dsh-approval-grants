@@ -14,7 +14,7 @@
  *   3. 审批请求不携带工具参数（只有 toolName / callId / reason），所以 v1 的匹配键
  *      就是工具名本身；参数级规则见 README 的 v2 路线。
  *
- * @module @local/dsh-approval-grants
+ * @module dsh-approval-grants
  */
 
 import z from '@deepseek-ai/schemastery'

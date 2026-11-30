@@ -29,7 +29,7 @@
  * 退回到「两个按钮都显示」，设置分区则干脆不注册。
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-approval-grants',
+  id: 'dsh-approval-grants',
   factory(require) {
     const React = require('react')
     const { useEffect, useRef, useState } = React

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="An approval card offering four answers, and the next approval for the same tool answered automatically">
+  <!-- 主例：审批卡片，四个答案排在同一动作行 -->
+  <rect x="40" y="44" width="336" height="212" rx="14"
+        fill="#808080" fill-opacity="0.14" stroke="#8A93A0" stroke-opacity="0.55" stroke-width="1.5"/>
+
+  <!-- 顶部状态条（只圆上角） -->
+  <path d="M40 58 a14 14 0 0 1 14 -14 h308 a14 14 0 0 1 14 14 v20 h-336 z"
+        fill="#C8963C" fill-opacity="0.2"/>
+  <circle cx="62" cy="61" r="5" fill="#C8963C"/>
+  <rect x="76" y="57" width="84" height="8" rx="4" fill="#C8963C" fill-opacity="0.75"/>
+
+  <!-- 正文：审批理由与范围说明 -->
+  <rect x="60" y="102" width="214" height="12" rx="6" fill="#8A93A0" fill-opacity="0.75"/>
+  <rect x="60" y="126" width="150" height="8" rx="4" fill="#8A93A0" fill-opacity="0.4"/>
+  <rect x="60" y="146" width="196" height="8" rx="4" fill="#8A93A0" fill-opacity="0.28"/>
+
+  <!-- 动作行：拒绝 / 允许 1 次 / 本任务允许 / 本项目允许 -->
+  <rect x="60" y="212" width="62" height="28" rx="8"
+        fill="none" stroke="#8A93A0" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M83 221 l16 10 M99 221 l-16 10" fill="none" stroke="#8A93A0" stroke-opacity="0.85"
+        stroke-width="2.5" stroke-linecap="round"/>
+
+  <rect x="130" y="212" width="72" height="28" rx="8"
+        fill="none" stroke="#8A93A0" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M152 226 l7 7 l14 -14" fill="none" stroke="#8A93A0" stroke-opacity="0.85"
+        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 新增答案 1：本任务（会话内） -->
+  <rect x="210" y="212" width="76" height="28" rx="8"
+        fill="#247bbf" fill-opacity="0.16" stroke="#247bbf" stroke-opacity="0.85" stroke-width="1.5"/>
+  <path d="M228 226 l6 6 l12 -12" fill="none" stroke="#247bbf" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="262" cy="226" r="6" fill="none" stroke="#247bbf" stroke-opacity="0.8" stroke-width="1.5"/>
+  <path d="M262 222 v4 l3 2" fill="none" stroke="#247bbf" stroke-opacity="0.8" stroke-width="1.5"
+        stroke-linecap="round"/>
+
+  <!-- 新增答案 2：本项目（持久） -->
+  <rect x="294" y="212" width="82" height="28" rx="8" fill="#247bbf"/>
+  <path d="M312 226 l6 6 l12 -12" fill="none" stroke="#FFFFFF" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M344 219 l10 3 v6 c0 5 -4 8 -10 10 c-6 -2 -10 -5 -10 -10 v-6 z"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="1.5" stroke-linejoin="round"/>
+
+  <!-- 连接：记下授权之后 -->
+  <path d="M384 150 h22" fill="none" stroke="#8A93A0" stroke-opacity="0.6" stroke-width="1.5"/>
+  <path d="M404 144 l10 6 l-10 6 z" fill="#8A93A0" fill-opacity="0.7"/>
+
+  <!-- 近景：下一次同一工具的审批被自动回答 -->
+  <rect x="424" y="96" width="176" height="108" rx="12"
+        fill="#808080" fill-opacity="0.14" stroke="#8A93A0" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M424 108 a12 12 0 0 1 12 -12 h152 a12 12 0 0 1 12 12 v14 h-176 z"
+        fill="#247bbf" fill-opacity="0.18"/>
+  <rect x="440" y="106" width="72" height="8" rx="4" fill="#247bbf" fill-opacity="0.7"/>
+
+  <circle cx="470" cy="164" r="22" fill="#247bbf" fill-opacity="0.16" stroke="#247bbf" stroke-width="2"/>
+  <path d="M459 164 l8 8 l16 -16" fill="none" stroke="#247bbf" stroke-width="3"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="506" y="146" width="76" height="10" rx="5" fill="#8A93A0" fill-opacity="0.7"/>
+  <rect x="506" y="166" width="56" height="8" rx="4" fill="#8A93A0" fill-opacity="0.4"/>
+  <rect x="506" y="184" width="64" height="8" rx="4" fill="#8A93A0" fill-opacity="0.28"/>
+</svg>

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Approval grants",
-    "description": "Adds “allow for this task” and “allow for this project” answers to tool-approval prompts. Grants are listed and revoked with /grants.",
+    "description": "Replaces the tool-approval prompt with a card that offers four answers: Reject, Allow once, Allow for this task, Allow for this project. The two lasting answers approve the current call first, then remember it, so the next approval for the same tool is answered automatically without waiting for a human. “This task” lasts for the requesting session only and is forgotten when it ends; “this project” is saved in the plugin configuration and applies to every session that shares the same working directory. Manage them with the /grants command: bare /grants lists this session's grants, /grants task <toolName> or /grants project <toolName> adds one, /grants revoke <task|project> <toolName> removes one, /grants clear drops every task grant. Settings → Approval grants decides whether the two lasting buttons are offered; hiding them does not revoke grants you already saved. Matching is by tool name only, and a grant only answers the approval gate — sandbox mode, tool availability and tool failures are unchanged.",
     "detail": "docs/DETAIL.md"
   }
 }

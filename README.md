@@ -1,122 +1,108 @@
-# dsh-approval-grants
+# 审批授权 · Approval grants
 
-给 DeepSeek Harness 的工具审批增加两个更长期的答案：**本任务允许**、**本项目允许**。内置审批只有「拒绝 / 允许 1 次」。
+给 DeepSeek Harness 的工具审批加两个更长期的答案：**本任务允许**、**本项目允许**。
+
+DSH 自带的审批只有「拒绝」和「允许 1 次」。于是同一个工具每被调用一次就要点一次按钮：一个要跑 40 次 `pwsh` 的任务，就得点 40 次。本插件让你点一次，之后同一个工具的审批由插件自动回答。
+
+[MIT](LICENSE) · 纯前端 + Host 插件，不联网、不收集任何数据。
+
+---
+
+## English quick start
+
+**Problem.** DSH's approval prompt only offers *Reject* and *Allow once*, so a run that calls the same tool 40 times needs 40 clicks.
+
+**Install.**
+
+```sh
+dsh plugin --profile web add dsh-approval-grants
+```
+
+**Use.** The next approval card shows four answers: Reject · Allow once · **Allow for this task** · **Allow for this project**. The two lasting ones approve the current call and remember it, so the next approval for the same tool is answered automatically. Manage them with `/grants` (bare `/grants` lists them), and choose whether the two buttons are shown under **Settings → Approval grants**.
+
+---
 
 ## 安装
 
-从仓库 clone 之后先装依赖（`node_modules/` 不入库）：
+发布到 npm 之后（推荐，可在 DSH 里自动更新）：
 
 ```sh
-npm install
+dsh plugin --profile web add dsh-approval-grants
 ```
 
-这一步不是可选的：本插件常以「本地目录」方式装进 profile，DSH 会把链接目录 realpath 成真实路径，
-裸导入只能从本目录向上解析 `node_modules`；缺 `@deepseek-ai/schemastery` 时插件不会激活。
+只想直接从仓库装：
 
-然后在 Web/桌面端 **Plugins → Add plugin** 里填本目录的绝对路径安装；或用 CLI：
+```sh
+dsh plugin --profile web add github:wenwenxiong/dsh-approval-grants
+```
+
+> Git 安装方式只有钉死完整 commit 才可自动更新（`github:wenwenxiong/dsh-approval-grants#<40 位 commit>`）；写分支名或标签的 spec 不会被更新。
+
+从本地目录装（开发时）：先 `npm install`，再
 
 ```sh
 dsh plugin --profile web add "G:\gowork\src\github.com\deepseek-ai\dsh-approval-grants"
 ```
 
-Host 半区无需构建、无需依赖，新 bundle 可通过 HMR 激活；**Client 半区由浏览器加载**，安装或更新后需要刷新一次页面（替换已安装包的 Host 模块则需要重启 Harness）。
+`npm install` 不是可选步骤：本地目录安装会把 checkout 链接进 profile，DSH 会 realpath 它，裸导入只能从本目录解析；缺 `@deepseek-ai/schemastery` 时插件不会激活。
 
-## 为什么只能这样做（关键约束）
+装好后刷新页面（客户端半区需要刷新，Host 半区会自动加载）。
 
-读 `@deepseek-ai/dsh-user-approval` 源码得到的三条硬事实：
+## 使用
 
-1. `ApprovalOutcome` 是**封闭词表**：`allowed-once | rejected | cancelled | unavailable`。
-   官方 README 明确写着 “Only one-shot grants exist — the outcome vocabulary has `allowed-once`
-   but no `allow-always`, remembered rule, revocation, or grant store.”
-2. 审批走 `approval/request` **waterfall**：监听器返回 outcome 即认领，调用 `next()` 即委托。
-   内置浏览器 answerer（`dsh-client-ui-approval`）就是链上的一个监听器。
-3. 审批请求**不携带工具参数**，只有 `toolName` / `callId?` / `reason?`。
+审批出现时，卡片动作行里并排四个按钮：
 
-所以「长期授权」必须由插件自己记账：本次仍回答 `allowed-once`，同时记下规则，
-让**下一次**审批在 Host 侧被自动回答。共享审批卡片 `conversation.approval.card` 本身
-支持可选的 `onAlways`（第三个按钮），但内置审批面板不传它——这也是用户只看到两个按钮的原因。
+| 按钮 | 作用 | 生效范围 | 存活时间 |
+|---|---|---|---|
+| 拒绝 | 拒绝本次调用 | — | — |
+| 允许 1 次 | 只放行本次调用 | 仅本次 | 不记账 |
+| **本任务允许** | 放行本次调用，并记下授权 | 发起这次审批的 Agent 的 Session | 会话结束即失效，不落盘 |
+| **本项目允许** | 放行本次调用，并记下授权 | 同一工作目录（项目）下的同名工具 | 持久，写进本插件 config 的 `projectGrants` |
 
-## 结构
+命令：
 
-| 文件 | 作用 |
-|---|---|
-| `cordis.patch.yml` | 插入 `approval-grants` 插件行，带 `config.projectGrants` |
-| `index.js` | Host：`approval/request` 前置监听器（命中授权即自动 `allowed-once`）、`/grants` 命令、`Config` schema（两个 volatile 开关 + volatile `projectGrants`）、用 `configEditor` 持久化（串行队列 + 退避重试） |
-| `client.js` | Client：以 `priority: 0` 抢占 `conversation.composer` 接管，**内联渲染自己的卡片**（markup/CSS/键盘行为照宿主卡片复刻，类名前缀 `dshag-`），四个答案同一动作行；注册 **Settings → 审批授权** 分区（两个开关）；通过 `session.command('/grants …')` 通知 Host |
-| `locale/{en,zh}.json` | `meta.title` / `meta.description` / `meta.detail` |
-| `icon.svg` | 原创图标 |
-
-## 写授权的两个坑（v0.5 修复）
-
-用户实测报回：`Grant failed: atomic-write: timed out waiting for the writer lock at …\package.json.lock`，
-并且「本任务/本项目允许」有概率不生效。根因有两条，都在 `@deepseek-ai/dsh-config-editor` 与
-`@deepseek-ai/dsh-atomic-write` 的语义里：
-
-1. **写锁只有 2 秒默认等待**（`DEFAULT_LOCK_WAIT_MS = 2_000`），而 `configEditor.edit` 在
-   profile 的 `package.json` 锁内还要跑一次 `reconcileProfilePatches`（整个 profile 重新解析）。
-   连点、或别的插件同时写 profile，就会超时。
-   → 本插件自己的写现在**排成一条队列**，并在超时后按 500/1000/1500 ms 退避重试；
-   重试时重新取 `ctx.fiber.entry`，因为 reconcile 期间行对象可能被替换。
-2. **写普通字段会重启插件**，而「本任务允许」记在内存里——一次「本项目允许」的写入会把当前会话
-   已有的任务级授权全部清空。这正是「点了却概率性不生效」的主因。
-   → `projectGrants` 现在声明成 `.volatile()`：写它不再重启插件，任务级授权活得住，
-   授权值也用 `config.projectGrants.get()` 现读（外部手改 `cordis.patch.yml` 也即时可见）。
-
-兜底：如果持久化最终仍失败，插件会**在当前会话内临时记下这条授权**并如实报错，
-不会再出现「点了按钮却什么都没发生」。
-
-## 本地自检
-
-```sh
-node test/smoke.mjs
+```
+/grants                                  列出本会话的授权
+/grants task pwsh                        预先记下任务级授权
+/grants project write                    预先记下项目级授权
+/grants revoke task pwsh                 撤销任务级授权
+/grants revoke project write             撤销项目级授权
+/grants clear                            清掉本会话全部任务级授权
 ```
 
-`test/` 是开发用的离线冒烟测试（假 ctx 驱动 Host 半区，覆盖委托、任务级/项目级授权、跨会话生效、撤销、清空、卸载、volatile 现读、写锁超时重试、写锁一直失败时的会话内兜底），不在 `files` 里，不会被打包。
+设置：**Settings → 审批授权** 有两个开关，决定卡片是否提供这两个长期按钮。关掉按钮**不会**撤销已保存的授权；要撤销请用 `/grants revoke`。
 
-## 已核对 / 未核对
+持久授权可在 **Plugins** → 本插件 → Configuration 的 `projectGrants` 里查看，也可以直接编辑 profile 的 `cordis.patch.yml`——改动会被即时读到，不需要重启。
 
-已核对（本机安装的 dsh 源码与文档）：
+## 它是怎么工作的
 
-- `approval/request` 的签名、`ApprovalRequestEvent` 字段、`ApprovalOutcome` 词表（`dsh-user-approval/src/types.ts`）。
-- 内置审批面板只传 `onAllow` / `onReject`（`dsh-client-ui-approval/src/client/ApprovalPanel.tsx`）。
-- 卡片 Factory 支持可选 `onAlways` 与 `allowLabel`（同包 `contract/slots.ts`）。
-- `conversation.composer` 链「priority 升序、再注册顺序，第一个非空 selector 胜出」，内置用 `priority: 1`
-  （`dsh-client-ui-conversation/README.md`）。
-- Client 侧会话命令：`binding.session.command(line)` → `remote.commands.execute(...)`
-  （`dsh-api-session-controller/src/client/sessions/session.ts`）。
-- `ctx.workingDirectory.get(session)`（`dsh-working-directory/src/index.ts`）。
-- 持久化用 `ctx.fiber.entry` + `configEditor.edit`（dsh-doc `references/configuration.md`）。
-- base profile 已挂载 `approval` / `commands` / `working-directory` / `storage*`（`dsh-base/cordis.patch.yml`）。
+- **Host 半区**（[index.js](index.js)）在 `approval/request` 上注册一个 `prepend: true` 的前置监听器：命中授权就直接回答 `allowed-once`，审批不再到达浏览器面板。审计仍然完整写入会话日志——`approval/asked` 与 `approval/decided` 照常成对出现。
+- **Client 半区**（[client.js](client.js)）用 `priority: 0` 抢占 `conversation.composer`（内置审批面板用 `priority: 1`），内联渲染自己的卡片，四个答案排在同一动作行。
+- 审批的 outcome 词表是封闭的（`allowed-once | rejected | cancelled | unavailable`），也没有授权存储。所以两个新按钮的做法是：**先按 `allowed-once` 放行本次调用，再请 Host 记下授权**，下一次审批由前置监听器自动回答。
+- 授权存在插件自己的 config 里，通过 `configEditor` 写 profile，绝不改用户的其他配置行。`projectGrants` 声明为 `.volatile()`，写它不会重启插件。
 
-实机已验证（装在 `web` profile，用真实审批跑通）：
+## 已知限制
 
-- `ctx.on('approval/request', fn, { prepend: true })` 生效：命中任务级授权后，会话日志里
-  `approval/asked` 与 `approval/decided allowed-once` 落在**同一秒**，说明我们的监听器排在
-  浏览器 answerer 之前，且审计对仍然完整写入日志。
-- `ctx.commands.register({ name: 'grants', … })` 生效：`/grants` 返回插件自己的文本。
-- `ctx.sessions.using(id, { source }, cb)` 接受自定义 `source` 字符串：按钮 → `/grants task pwsh`
-  → 记账 → 下次自动放行，整条链路已通。
-- `conversation.composer` 以 `priority: 0` 抢占内置面板（`priority: 1`）生效，四个按钮同排渲染。
-- bundle 停用再启用会重新执行 `apply`（用临时探针确认过，探针已删除）。
+- **匹配键只有工具名。** 审批请求不携带工具参数（只有工具名、可选 callId 和理由），所以「本项目允许 pwsh」会放行该项目下 `pwsh` 的所有审批，不区分具体命令。
+- **子 Agent 需要自己的授权。** 任务级授权按 Session 记账，子 Agent 有自己的 Session。
+- **只影响审批这道门。** 沙箱模式、工具是否可用、工具自身失败都不受本插件影响。
+- **自绘卡片不渲染 `conversation.approval.detail` 子槽**，所以卡片里不再单独显示工具命令详情；审批理由文本仍在卡片正文。
+- 写 profile 需要拿 `package.json` 的写锁（默认只等 2 秒）。锁被别的写入占住时本插件会排队并退避重试；若最终仍失败，这条授权只在**当前会话内**临时生效，并明确报错，不会假装保存成功。
+- 若当前 profile 没有 config 编辑器，「本项目允许」会明确报错而不是假装保存成功。
 
-已知取舍与未验证项：
+## 为什么只能这样做
 
-- **不支持自定义 Factory 名**：`ctx.slots.registerFactory` 只接受属于 `SlotFactoryMap` 的公开名字，
-  自建 `approval-grants.card` 会让客户端插件激活失败（控制台报 `1 entry did not activate`）。
-  共享卡片 `conversation.approval.card` 又只有 `onAlways` 一个额外动作位（上限三个动作），
-  装不下四个答案——所以本插件自绘卡片。
-- 代价：自绘卡片不再渲染 `conversation.approval.detail` 子槽，卡片里不单独显示工具命令详情
-  （审批理由文本仍在正文）。把它接回来需要先弄清 composer 注册能否声明子槽，列入 v2。
-- 「本项目允许」已验证：点按钮后 `projectGrants` 作为 override 行写进 profile 的
-  `cordis.patch.yml`（`root` + `toolName` + `createdAt`），插件随之重启并重新读回配置，
-  下一次同工作目录的同名工具审批在同一秒被自动放行。
-- 自带卡片在深色主题下的观感尚未实机确认（样式只引用 `--dsw-alias-*` 并带兜底值）。
+内置审批面板（`dsh-client-ui-approval`）只给共享卡片传 `onAllow` / `onReject`，卡片契约只留了一个 `onAlways`——三个动作的上限，装不下四个答案。而 `ctx.slots.registerFactory` 只接受属于 `SlotFactoryMap` 的公开名字，自定义 Factory 名会注册失败。所以卡片必须自己渲染：markup、CSS 变量与键盘行为（Enter = 允许 1 次，Esc = 拒绝，含输入法守卫）照宿主卡片复刻，类名全部 `dshag-` 前缀。
 
-## v2 路线
+## 开发与测试
 
-1. **参数级规则**：注册一个 `sessionProjections` 单元，把 `callId → 工具参数` 折叠出来，
-   让授权可以精确到「pwsh 里的 `git push`」或「写 `src/**`」。
-2. **用 `ctx.storageDomain` 存授权**：`defineDomain` + zod 记录 schema，读同步、写持久，
-   比写自己的 config 更合适（代价：bundle 需要声明依赖）。
-3. **授权管理面板**：在 Plugins 页注册一个 Config 表单卡片，列出/撤销 `projectGrants`。
-4. **安全默认**：给危险工具（删除、强推、外发）设一个不可被「本项目允许」覆盖的黑名单。
+```sh
+npm install
+npm test
+```
+
+`test/smoke.mjs` 用假 ctx 驱动 Host 半区，覆盖：无授权时必须委托给内置面板、任务级授权只对本会话生效、项目级授权跨会话生效、撤销与清空、卸载后不再自动应答、volatile 字段现读、写锁超时后的退避重试、以及写锁一直失败时的会话内兜底。
+
+## 许可证
+
+[MIT](LICENSE)
