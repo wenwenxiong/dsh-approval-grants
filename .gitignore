@@ -18,6 +18,8 @@ dist/
 .env
 .env.local
 *.local
+# npm 发布用的 granular token 放这里，绝不入库。
+.npmrc
 
 # 编辑器与系统垃圾。
 .DS_Store
