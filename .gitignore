@@ -1,0 +1,32 @@
+# 依赖。
+# 本插件常以「本地目录」方式装进 DSH profile，DSH 会把链接目录 realpath 成真实路径，
+# 裸导入只能从本目录向上的 node_modules 解析。所以 clone 之后要先执行：
+#   npm install
+# 再把这个目录装进 profile（否则插件会因为找不到 @deepseek-ai/schemastery 而不激活）。
+node_modules/
+
+# 开发期产物：诊断探针、临时日志。
+*.log
+.probe.log
+.activation.log
+
+# 构建产物（当前 bundle 是纯 JS，无需构建；这里只是预留）。
+dist/
+*.tsbuildinfo
+
+# 本地环境变量与凭据。
+.env
+.env.local
+*.local
+
+# 编辑器与系统垃圾。
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# DSH 沙箱在 Windows 上做 ACL 修复时留下的恢复目录。
+.acl-recovery/
