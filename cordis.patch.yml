@@ -1,0 +1,5 @@
+- insert:
+    - id: approval-grants
+      name: '@local/dsh-approval-grants'
+      config:
+        projectGrants: []

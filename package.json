@@ -1,0 +1,35 @@
+{
+  "name": "@local/dsh-approval-grants",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Adds task-scoped and project-scoped answers to the DeepSeek Harness approval prompt.",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-approval"
+      ]
+    }
+  }
+}

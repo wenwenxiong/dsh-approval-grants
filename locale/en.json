@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Approval grants",
+    "description": "Adds “allow for this task” and “allow for this project” answers to tool-approval prompts. Grants are listed and revoked with /grants.",
+    "detail": "docs/DETAIL.md"
+  }
+}

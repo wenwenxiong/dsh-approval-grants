@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "审批授权",
+    "description": "在工具审批提示里增加「本任务允许」和「本项目允许」两个答案；授权可用 /grants 查看和撤销。",
+    "detail": "docs/DETAIL.md"
+  }
+}

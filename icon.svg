@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Approval grants">
+  <path d="M32 5 L54 13 V30 C54 43.5 44.5 53 32 59 C19.5 53 10 43.5 10 30 V13 Z"
+        fill="#eaf3fb" stroke="#247bbf" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 31 L29 38 L43 23" fill="none" stroke="#247bbf" stroke-width="4"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="45" width="28" height="4" rx="2" fill="#247bbf" opacity="0.55"/>
+  <rect x="24" y="52" width="16" height="4" rx="2" fill="#247bbf" opacity="0.35"/>
+</svg>
